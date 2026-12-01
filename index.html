@@ -146,7 +146,7 @@ body.sidebar-open{overflow:hidden}
       <div class="auth-field"><label for="Gmail">Email Address</label><input class="auth-input" id="Gmail" type="email" placeholder="Enter your email" autocomplete="username"></div>
       <div class="auth-field"><label for="password">Password</label><div class="auth-input-wrap"><input class="auth-input auth-password" id="password" type="password" placeholder="Enter your password" autocomplete="current-password"><button type="button" class="auth-eye" onclick="togglePassword('password',this)" aria-label="Show password">◉</button></div></div>
       <div class="auth-options"><label class="auth-remember"><input id="rememberMe" type="checkbox" checked> Remember me</label><a class="auth-link" href="#" onclick="forgotPassword(event)">Forgot password?</a></div>
-      <button class="auth-submit" id="loginButton" onclick="login()">LOGIN</button>
+      <button type="button" class="auth-submit" id="loginButton" onclick="login()">LOGIN</button>
     </div>
 
     <div id="signupFields" class="hidden">
@@ -219,7 +219,21 @@ function showTab(tab){toggleSidebar(false);const valid=["inventory","add","histo
 function getLastTab(){try{const saved=localStorage.getItem("myKitbookLastTab");return ["inventory","add","history","accounting","settings"].includes(saved)?saved:"inventory"}catch(e){return "inventory"}}
 function showSettings(){showTab("settings");$("displayName").value=currentUser?.user_metadata?.display_name||"";$("themeSelect").value=currentUser?.user_metadata?.theme||"light"}
 
-async function login(){const email=$("Gmail").value.trim(),password=$("password").value,b=$("loginButton");if(!email||!password){setAuthMessage("Email ও Password দাও","error");return}b.disabled=true;setAuthMessage("Login হচ্ছে...");try{const {data,error}=await db.auth.signInWithPassword({email,password});if(error)throw error;currentUser=data.user;await startApp()}catch(e){setAuthMessage(e.message,"error")}finally{b.disabled=false}}
+async function login(){
+  const email=$("Gmail")?.value.trim()||"", password=$("password")?.value||"", b=$("loginButton");
+  if(!b)return;
+  if(!email||!password){setAuthMessage("Email ও Password দাও","error");return;}
+  if(!window.supabase||!db){setAuthMessage("Login service load হয়নি। Internet চালু করে পেজটি Refresh করো।","error");return;}
+  b.disabled=true; b.textContent="PLEASE WAIT..."; setAuthMessage("Login হচ্ছে...");
+  try{
+    const {data,error}=await db.auth.signInWithPassword({email,password});
+    if(error)throw error;
+    if(!data?.user)throw new Error("Login সফল হয়নি। আবার চেষ্টা করো।");
+    currentUser=data.user;
+    await startApp();
+  }catch(e){setAuthMessage(e?.message||"Login করার সময় সমস্যা হয়েছে।","error");}
+  finally{b.disabled=false;b.textContent="LOGIN";}
+}
 async function signup(){const name=$("fullName").value.trim(),email=$("signupEmail").value.trim(),password=$("signupPassword").value,confirm=$("confirmPassword").value,b=$("createAccountButton");if(!name||!email||!password||!confirm)return setAuthMessage("সব তথ্য পূরণ করো","error");if(password.length<6)return setAuthMessage("Password কমপক্ষে ৬ অক্ষরের হতে হবে","error");if(password!==confirm)return setAuthMessage("দুটি Password মিলছে না","error");b.disabled=true;setAuthMessage("Account তৈরি হচ্ছে...");try{const {data,error}=await db.auth.signUp({email,password,options:{data:{display_name:name}}});if(error)throw error;if(data.session){currentUser=data.user;await startApp()}else{setAuthMessage("Account তৈরি হয়েছে। Gmail-এ Confirmation Link যাচাই করে Login করো।","success");switchAuthMode("login");$("Gmail").value=email;setAuthMessage("Account তৈরি হয়েছে। Gmail-এ Confirmation Link যাচাই করে Login করো।","success")}}catch(e){setAuthMessage(e.message,"error")}finally{b.disabled=false}}
 async function forgotPassword(event){event.preventDefault();const email=(authMode==="signup"?$("signupEmail").value:$("Gmail").value).trim();if(!email)return setAuthMessage("আগে Email Address লিখো","error");try{const {error}=await db.auth.resetPasswordForEmail(email,{redirectTo:location.href.split("#")[0]});if(error)throw error;setAuthMessage("Password reset link তোমার Email-এ পাঠানো হয়েছে।","success")}catch(e){setAuthMessage(e.message,"error")}}
 async function logout(){isLoggingOut=true;appStartPromise=null;itemsRequestId++;receiptsRequestId++;try{await db.auth.signOut()}catch(e){}currentUser=null;items=[];receipts=[];$("appSection").classList.add("hidden");$("authSection").classList.remove("hidden");$("headerActions").style.display="none";$("authMessage").textContent="Logout সফল হয়েছে";switchAuthMode("login");closeDuePopup();isLoggingOut=false}
@@ -235,27 +249,8 @@ function cleanHistoryNote(note){return String(note||"").replace(/^\[KITBOOK_AUTO
 function searchKit(){searchQuery=$("kitSearch").value.trim();renderItems()}
 function clearKitSearch(){searchQuery="";$("kitSearch").value="";$("searchResult").textContent="";renderItems()}
 const SEARCH_WORDS={"ক্যানভাস":"canvas","ক্যানভাসী":"canvas","স্যু":"shoes","শু":"shoe","জুতা":"shoes","জুতো":"shoes","শার্ট":"shirt","প্যান্ট":"pant","জুতা":"shoes","বুট":"boot","বেল্ট":"belt","টুপি":"cap","মোজা":"socks","জ্যাকেট":"jacket","ব্যাজ":"badge","ইউনিফর্ম":"uniform","ক্যানভাস স্যু":"canvas shoes","পুলিশ":"police","পুলিশের":"police"};
-function transliterateBangla(value){
- const s=String(value||"").toLowerCase().normalize("NFKC");
- const consonants={"ক":"k","খ":"kh","গ":"g","ঘ":"gh","ঙ":"ng","চ":"ch","ছ":"chh","জ":"j","ঝ":"jh","ঞ":"n","ট":"t","ঠ":"th","ড":"d","ঢ":"dh","ণ":"n","ত":"t","থ":"th","দ":"d","ধ":"dh","ন":"n","প":"p","ফ":"f","ব":"b","ভ":"bh","ম":"m","য":"j","র":"r","ল":"l","শ":"s","ষ":"sh","স":"s","হ":"h","ড়":"r","ঢ়":"rh","য়":"y"};
- const vowels={"অ":"o","আ":"a","ই":"i","ঈ":"i","উ":"u","ঊ":"u","ঋ":"ri","এ":"e","ঐ":"oi","ও":"o","ঔ":"ou"};
- const signs={"া":"a","ি":"i","ী":"i","ু":"u","ূ":"u","ৃ":"ri","ে":"e","ৈ":"oi","ো":"o","ৌ":"ou"};
- const chars=Array.from(s);let out="";
- for(let i=0;i<chars.length;i++){
-  const c=chars[i],next=chars[i+1]||"";
-  if(consonants[c]){out+=consonants[c];if(next==="্"){}else if(signs[next]||next==="ঁ"||next==="ং"||next==="ঃ"){}else if(i===chars.length-1){}else out+="o";}
-  else if(c==="্"){}
-  else if(signs[c])out+=signs[c];
-  else if(vowels[c])out+=vowels[c];
-  else if(c==="ং")out+="ng";
-  else if(c==="ঃ")out+="h";
-  else if(c==="ঁ")out+="n";
-  else out+=c;
- }
- return out.replace(/o(?=\s|$)/g,"").replace(/\s+/g," ").trim();
-}
-function searchForms(value){let raw=String(value||"").toLowerCase().normalize("NFKC").replace(/[০-৯]/g,c=>"০১২৩৪৫৬৭৮৯".indexOf(c)).replace(/[^\p{L}\p{M}\p{N}]+/gu," ").trim();if(!raw)return [""];let forms=[raw];const roman=transliterateBangla(raw);if(roman&&roman!==raw)forms.push(roman);let converted=raw;Object.keys(SEARCH_WORDS).sort((a,b)=>b.length-a.length).forEach(k=>{converted=converted.replaceAll(k,SEARCH_WORDS[k])});forms.push(converted);const romanConverted=transliterateBangla(converted);if(romanConverted&&romanConverted!==converted)forms.push(romanConverted);return [...new Set(forms.map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean))]}let raw=String(value||"").toLowerCase().normalize("NFKC").replace(/[০-৯]/g,c=>"০১২৩৪৫৬৭৮৯".indexOf(c)).replace(/[^\p{L}\p{M}\p{N}]+/gu," ").trim();if(!raw)return [""];let forms=[raw];let converted=raw;Object.keys(SEARCH_WORDS).sort((a,b)=>b.length-a.length).forEach(k=>{converted=converted.replaceAll(k,SEARCH_WORDS[k])});forms.push(converted);return [...new Set(forms.map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean))]}
-function smartSearchMatch(text,query){if(!query)return true;const targets=searchForms(text).flatMap(t=>t.split(/\s+/).filter(Boolean));const queries=searchForms(query).map(q=>q.split(/\s+/).filter(Boolean)).filter(a=>a.length);return queries.some(q=>q.every(w=>targets.some(t=>t.startsWith(w)||t.includes(w))))}
+function searchForms(value){let raw=String(value||"").toLowerCase().normalize("NFKC").replace(/[০-৯]/g,c=>"০১২৩৪৫৬৭৮৯".indexOf(c)).replace(/[^\p{L}\p{N}]+/gu," ").trim();if(!raw)return [""];let forms=[raw];let converted=raw;Object.keys(SEARCH_WORDS).sort((a,b)=>b.length-a.length).forEach(k=>{converted=converted.replaceAll(k,SEARCH_WORDS[k])});forms.push(converted);return [...new Set(forms.map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean))]}
+function smartSearchMatch(text,query){if(!query)return true;const targets=searchForms(text),queries=searchForms(query);return queries.some(q=>targets.some(t=>{if(t.includes(q))return true;const words=q.split(" ").filter(Boolean);return words.length>0&&words.every(w=>t.split(" ").some(v=>v.startsWith(w)||w.startsWith(v))) }))}
 function renderItems(){const body=$("inventoryBody"),filtered=items.filter(i=>smartSearchMatch([i.item_name,i.notes].join(" "),searchQuery));$("searchResult").textContent=searchQuery?`${filtered.length} টি Kit পাওয়া গেছে`:"";body.innerHTML=filtered.length?filtered.map(i=>{const configured=isConfigured(i),count=configured?getDueCount(i):0,q=configured?getDueQuantity(i):0,status=!configured?'<span class="badge">তথ্য অসম্পূর্ণ</span>':q?`<span class="badge due">${count} Period Due · ${q} টি</span>`:'<span class="badge ok">Up to date</span>';return `<tr><td><b>${safe(i.item_name)}</b><br><small>${safe(i.notes||"")}</small></td><td>${configured?safe(i.quantity)+" টি":"-"}</td><td>${configured?safe(i.interval_value)+" "+unitName(i.interval_unit)+" পরপর":"-"}</td><td>${safe(i.first_received_date||"-")}</td><td>${safe(i.last_received||"-")}</td><td>${configured?formatDate(getNext(i))+`<br><small><b>${getNextDueStatus(i)}</b> · পরবর্তী Period-এ বাকি: ${getNextCycleRemaining(i)} টি</small>`:"প্রথমে Edit করে তথ্য সেট করুন"}</td><td>${status}</td><td><div class="actions">${q?`<button class="green" onclick="receiveDue('${i.id}')">Receive ${q}</button>`:""}<button class="secondary" onclick="editItem('${i.id}')">Edit</button><button class="red" onclick="deleteItem('${i.id}')">Delete</button></div></td></tr>`}).join(""):searchQuery?'<tr><td colspan="8">কোনো Kit পাওয়া যায়নি।</td></tr>':'<tr><td colspan="8">এখনো কোনো Kit যোগ করা হয়নি। Add Kit থেকে যোগ করো।</td></tr>';$("totalItems").textContent=items.length;const due=items.filter(i=>isConfigured(i)&&getDueQuantity(i)>0);$("dueItems").textContent=due.length;$("dueQty").textContent=items.reduce((sum,i)=>sum+(isConfigured(i)?getDueQuantity(i):0),0);$("okItems").textContent=items.length-due.length}
 function openDuePopup(){const due=items.filter(i=>getDueQuantity(i)>0);let total=0;$("duePopupContent").innerHTML=due.length?due.map(i=>{const ps=getPeriods(i,0).filter(p=>p.due&&p.remaining>0),q=ps.reduce((n,p)=>n+p.remaining,0);total+=q;return `<div class="due-detail"><b>📦 ${safe(i.item_name)}</b><div style="margin-top:8px"><span class="badge due">${ps.length} Period Due</span> <b>${q} টি Due</b></div>${ps.map(p=>`<small style="display:block;margin-top:6px">${formatDate(p.start)} – ${formatDate(p.end)}: ${p.remaining} টি বাকি</small>`).join("")}<button class="green" style="margin-top:9px" onclick="closeDuePopup();receiveDue('${i.id}')">Receive</button></div>`}).join("")+`<p><b>মোট Due: ${total} টি</b></p>`:'<p style="text-align:center;padding:25px">✅ এখন কোনো Kit Due নেই।</p>';$("duePopup").classList.remove("hidden")}
 function closeDuePopup(e){if(e&&e.target!==$("duePopup"))return;$("duePopup").classList.add("hidden")}
@@ -287,6 +282,8 @@ $("firstReceived").value=today();$("lastReceived").value=today();$("receiptDate"
 db.auth.getSession().then(async({data,error})=>{if(error)return console.error(error);if(data.session){currentUser=data.session.user;await startApp()}});
 db.auth.onAuthStateChange(async(event,session)=>{if(event==="SIGNED_IN"&&session){currentUser=session.user;if($("appSection").classList.contains("hidden"))await startApp()}if(event==="SIGNED_OUT"){currentUser=null;items=[];receipts=[];itemsRequestId++;receiptsRequestId++;appStartPromise=null;$("appSection").classList.add("hidden");$("authSection").classList.remove("hidden");$("headerActions").style.display="none"}});
 const oldHistoryButton=document.createElement("button");oldHistoryButton.textContent="＋ Add Old Receipt";oldHistoryButton.className="secondary";oldHistoryButton.style.marginBottom="12px";oldHistoryButton.onclick=()=>{const name=prompt("কোন Kit-এর পুরোনো Receipt যোগ করবে?\n"+items.map(i=>i.item_name).join(", "));if(!name)return;const i=items.find(x=>x.item_name.toLowerCase()===name.trim().toLowerCase());if(!i)return toast("Kit নাম মেলেনি");const d=prompt("তারিখ (YYYY-MM-DD):",today()),q=Number(prompt("কতটি পেয়েছিলে?"));if(!d||!/^\d{4}-\d{2}-\d{2}$/.test(d)||!Number.isInteger(q)||q<1)return toast("তথ্য সঠিক নয়");addReceipt(i.id,d,q,prompt("Notes:")||"Old receipt").then(()=>Promise.all([loadItems(),loadHistory()])).then(()=>toast("Old History যোগ হয়েছে")).catch(e=>toast(e.message))};$("historyTab").insertBefore(oldHistoryButton,$("historyTab").children[1]);
+window.addEventListener("error",e=>{const panel=$("authMessage");if(panel&&!currentUser) setAuthMessage("App script error: "+(e.message||"Unknown error"),"error");});
+window.addEventListener("unhandledrejection",e=>{const panel=$("authMessage");if(panel&&!currentUser) setAuthMessage("App error: "+(e.reason?.message||String(e.reason||"Unknown error")),"error");});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeDuePopup();toggleSidebar(false);showTab("")}});
 </script>
 </body>
