@@ -136,6 +136,10 @@ body.sidebar-open{overflow:hidden}
   *{scroll-behavior:auto!important}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* Home screen background shade only — preserve all login components and behavior */
+.auth-shell{background:linear-gradient(135deg,#c6d2e0 0%,#aebed1 52%,#9eafc4 100%)}
+body.dark .auth-shell{background:linear-gradient(135deg,#111d30 0%,#17263b 52%,#20334c 100%)}
 </style>
 </head>
 <body>
